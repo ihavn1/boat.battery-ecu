@@ -14,6 +14,16 @@ ESP32-based battery monitoring system for a boat, measuring voltage, current, po
 - OneWire temperature sensors
 - ESP32 Arduino framework 3.20017+
 
+**Shared implementation:** Battery domain/configuration, Ah calculation,
+BatteryMonitor, sensor/storage interfaces, INA226/NVS adapters, and the
+SensESP Signal K/PUT pipeline live in
+`../all-ecu-workspace/boat.ecu-common/include/battery` and
+`../all-ecu-workspace/boat.ecu-common/src/battery_helper.cpp`. Keep house and
+starter names, Signal K paths, capacities, I2C sensor instances, and the
+`house`/`start` persistence key prefixes project-specific. Preserve the
+`battcfg` namespace, immediate PUT saves, hourly safety net, and both-battery
+shutdown save semantics.
+
 ## Architecture & Data Flow
 
 ### SOLID Architecture Overview
@@ -50,22 +60,22 @@ The codebase follows SOLID principles with clear separation of concerns:
 ### Core Components
 
 1. **Domain Layer** (Pure Business Logic)
-   - **Battery** ([src/battery.cpp](src/battery.cpp), [include/battery.h](include/battery.h))
+   - **Battery** ([../all-ecu-workspace/boat.ecu-common/include/battery/battery.h](../all-ecu-workspace/boat.ecu-common/include/battery/battery.h))
      - Core entity: tracks voltage, current, power, Ah, SOC
      - Uses AmpHourCalculator for Coulomb counting
      - Framework-agnostic, testable without hardware
 
-   - **AmpHourCalculator** ([include/ah_calculator.h](include/ah_calculator.h))
+   - **AmpHourCalculator** ([../all-ecu-workspace/boat.ecu-common/include/battery/ah_calculator.h](../all-ecu-workspace/boat.ecu-common/include/battery/ah_calculator.h))
      - Integrates current over time to track Ah
      - Applies charge/discharge efficiency compensation
      - Clamps Ah between 0 and battery capacity
 
-   - **BatteryConfig** ([include/battery_config.h](include/battery_config.h))
+   - **BatteryConfig** ([../all-ecu-workspace/boat.ecu-common/include/battery/battery_config.h](../all-ecu-workspace/boat.ecu-common/include/battery/battery_config.h))
      - Immutable configuration: chip name, Signal K paths, capacity
      - Value object pattern for dependency injection
 
 2. **Orchestration Layer** (Application Services)
-   - **BatteryMonitor** ([src/battery_monitor.cpp](src/battery_monitor.cpp), [include/battery_monitor.h](include/battery_monitor.h))
+   - **BatteryMonitor** ([../all-ecu-workspace/boat.ecu-common/include/battery/battery_monitor.h](../all-ecu-workspace/boat.ecu-common/include/battery/battery_monitor.h))
      - Coordinates Battery domain object with ISensor and IStorageProvider
      - Manages periodic tasks: update_readings(), integrate(), maybe_persist()
      - Handles persistence: immediate on PUT, hourly safety-net if ≥0.5 Ah delta
@@ -76,7 +86,7 @@ The codebase follows SOLID principles with clear separation of concerns:
      - Reads sensors at configured interval (2s default)
 
 3. **Infrastructure Layer** (Hardware Abstraction)
-   - **ISensor** ([include/i_sensor.h](include/i_sensor.h))
+   - **ISensor** ([../all-ecu-workspace/boat.ecu-common/include/battery/sensors/i_sensor.h](../all-ecu-workspace/boat.ecu-common/include/battery/sensors/i_sensor.h))
      - Interface: `voltage()`, `current()`, `power()`
      - Implementations: INA226Adapter, MockSensor
 
@@ -84,20 +94,20 @@ The codebase follows SOLID principles with clear separation of concerns:
      - Interface: `temperature()`
      - Implementations: DallasOneWireAdapter, MockTemperatureSensor
 
-   - **IStorageProvider** ([include/i_storage_provider.h](include/i_storage_provider.h))
+   - **IStorageProvider** ([../all-ecu-workspace/boat.ecu-common/include/battery/storage/i_storage_provider.h](../all-ecu-workspace/boat.ecu-common/include/battery/storage/i_storage_provider.h))
      - Interface: `save(key, value)`, `load(key, default_value)`
      - Implementation: NVSStorageAdapter wraps ESP32 Preferences
 
 4. **Factory Layer** (Object Creation)
-   - **BatteryFactory** ([src/battery_factory.cpp](src/battery_factory.cpp), [include/battery_factory.h](include/battery_factory.h))
-     - Creates Battery + BatteryMonitor with all dependencies
+   - **BatteryFactory** ([include/battery_factory.h](include/battery_factory.h))
+     - Configures Battery instances for this ECU; shared monitoring is in `ecu-common`
      - Methods: `createHouseBattery()`, `createStarterBattery()`
 
    - **SensorFactory** ([src/sensor_factory.cpp](src/sensor_factory.cpp), [include/sensor_factory.h](include/sensor_factory.h))
      - Creates hardware sensor instances (INA226, DS18B20)
      - Methods: `createHouseBatterySensor()`, `createStarterBatterySensor()`
 
-5. **Signal K Integration** ([src/battery_helper.cpp](src/battery_helper.cpp))
+5. **Signal K Integration** ([../all-ecu-workspace/boat.ecu-common/src/battery_helper.cpp](../all-ecu-workspace/boat.ecu-common/src/battery_helper.cpp))
    - Wires Battery/BatteryMonitor to SensESP framework
    - RepeatSensor lambdas sample Battery state at 1Hz
    - SKOutputFloat publishes to Signal K paths
@@ -110,7 +120,8 @@ The codebase follows SOLID principles with clear separation of concerns:
    - Applied linear calibration transforms
 
 7. **Emergency Shutdown Persistence** (`include/battery_shutdown_persistence.h`,
-   `src/shutdown_helper.cpp`, `boat.ecu-common/include/ecu_shutdown_coordinator.h`)
+   `src/shutdown_helper.cpp`,
+   `../all-ecu-workspace/boat.ecu-common/include/ecu_shutdown_coordinator.h`)
    - The shared `ecu_common::ShutdownCoordinator` debounces GPIO34, calls the
      Battery persistence adapter, and requests deep sleep only when both saves
      succeed.
@@ -137,7 +148,7 @@ Domain Layer:
   Battery → AmpHourCalculator.integrate_current() → Ah value
   Battery.soc() → (Ah / Current Capacity) * 100  [returns 0-100%]
 
-Signal K Layer (battery_helper.cpp):
+Signal K Layer (shared battery_helper.cpp):
   RepeatSensor<float>([battery]() { return battery->voltage(); })
     → SKOutputFloat("electrical.batteries.house.voltage")
 
@@ -277,7 +288,7 @@ hourly. See
 - Charge efficiency (current > 0): Accounts for charging losses
 - Discharge efficiency (current < 0): Accounts for discharge losses
 - Both default to 100%, configurable 0-100%
-- Applied during integration in [AmpHourCalculator::integrate_current()](include/ah_calculator.h)
+- Applied during integration in [AmpHourCalculator::integrate_current()](../all-ecu-workspace/boat.ecu-common/include/battery/ah_calculator.h)
 
 ### SensESP Connection Pattern
 Chain SensESP components using `connect_to()`:

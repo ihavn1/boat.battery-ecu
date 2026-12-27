@@ -2,30 +2,37 @@
 
 ESP32-based battery monitoring system for marine vessels, measuring voltage, current, power, temperature, and tracking amp-hours (Ah) for house (200Ah) and starter (110Ah) batteries. Integrates with Signal K server for marine data distribution with remote configuration via Signal K PUT requests.
 
+The battery model, amp-hour calculator, monitor, sensor/storage interfaces,
+NVS adapter, and SensESP telemetry/PUT pipeline are shared from
+`../all-ecu-workspace/boat.ecu-common/include/battery`. This project retains
+its house/starter definitions, INA226 instances, and battery-specific NVS
+prefixes (`house` and `start`); its thin compatibility headers preserve
+existing include names.
+
 ## Architecture Overview
 
 This project follows **SOLID principles** for maintainability, testability, and extensibility:
 
 ### Domain Layer (Pure Business Logic)
-- **Battery** (`include/battery.h`) - Core battery domain model with state and behavior
-- **AmpHourCalculator** (`include/ah_calculator.h`) - Pure calculation logic for Ah integration
-- **BatteryConfig** (`include/battery_config.h`) - Battery configuration data structure
+- **Battery** (`../all-ecu-workspace/boat.ecu-common/include/battery/battery.h`) - Shared core battery domain model
+- **AmpHourCalculator** (`../all-ecu-workspace/boat.ecu-common/include/battery/ah_calculator.h`) - Shared Ah integration logic
+- **BatteryConfig** (`../all-ecu-workspace/boat.ecu-common/include/battery/battery_config.h`) - Shared battery configuration
 
 ### Orchestration Layer (Application Services)
-- **BatteryMonitor** (`include/battery_monitor.h`) - Coordinates sensor reading, integration, and persistence
+- **BatteryMonitor** (`../all-ecu-workspace/boat.ecu-common/include/battery/battery_monitor.h`) - Shared sensor reading, integration, and persistence
 - **TemperatureMonitor** (`include/temperature_monitor.h`) - Temperature sensor orchestration with calibration
-- **ShutdownCoordinator** (`boat.ecu-common/include/ecu_shutdown_coordinator.h`) - Debounces a GPIO34 low signal, persists both batteries, then requests deep sleep
+- **ShutdownCoordinator** (`../all-ecu-workspace/boat.ecu-common/include/ecu_shutdown_coordinator.h`) - Debounces a GPIO34 low signal, persists both batteries, then requests deep sleep
 
 ### Infrastructure Layer (Interfaces & Implementations)
-- **ISensor** (`include/sensors/i_sensor.h`) - Sensor abstraction (voltage/current/power)
+- **ISensor** (`../all-ecu-workspace/boat.ecu-common/include/battery/sensors/i_sensor.h`) - Shared sensor abstraction (voltage/current/power)
 - **ITemperatureSensor** (`include/sensors/i_temperature_sensor.h`) - Temperature sensor abstraction
-- **IStorageProvider** (`include/storage/i_storage_provider.h`) - Persistence abstraction
-- **INA226Sensor** (`include/sensors/ina226_sensor.h`) - INA226 hardware implementation
-- **NVSStorageProvider** (`include/storage/nvs_storage_provider.h`) - ESP32 NVS storage
+- **IStorageProvider** (`../all-ecu-workspace/boat.ecu-common/include/battery/storage/i_storage_provider.h`) - Shared persistence abstraction
+- **INA226Sensor** (`../all-ecu-workspace/boat.ecu-common/include/battery/sensors/ina226_sensor.h`) - Shared INA226 adapter
+- **NVSStorageProvider** (`../all-ecu-workspace/boat.ecu-common/include/battery/storage/nvs_storage_provider.h`) - Shared ESP32 NVS adapter
 - **BatteryShutdownPersistence** (`include/battery_shutdown_persistence.h`) - Saves both battery monitors, attempting both saves before reporting failure
-- **IClock / ISleepController** (`boat.ecu-common/include/ecu_shutdown_interfaces.h`) - Shared shutdown clock and deep-sleep interfaces
-- **Esp32ShutdownMonitor** (`boat.ecu-common/include/esp32_shutdown_monitor.h`) - Shared ISR + FreeRTOS task watching GPIO34
-- **ESP32 clock/sleep adapters** (`boat.ecu-common/include/esp32_shutdown_adapters.h`) - Shared hardware implementations
+- **IClock / ISleepController** (`../all-ecu-workspace/boat.ecu-common/include/ecu_shutdown_interfaces.h`) - Shared shutdown clock and deep-sleep interfaces
+- **Esp32ShutdownMonitor** (`../all-ecu-workspace/boat.ecu-common/include/esp32_shutdown_monitor.h`) - Shared ISR + FreeRTOS task watching GPIO34
+- **ESP32 clock/sleep adapters** (`../all-ecu-workspace/boat.ecu-common/include/esp32_shutdown_adapters.h`) - Shared hardware implementations
 
 ### Factory Layer (Object Creation)
 - **BatteryFactory** (`include/battery_factory.h`) - Creates Battery instances from configuration
@@ -99,11 +106,11 @@ pio run --target clean
 
 ### Testing
 ```bash
-# Run all unit tests (177 tests)
-pio test -e az-delivery-devkit-v4
+# Run all native tests (125 tests)
+python -m platformio test -e native
 
 # Run specific test suite
-pio test -e az-delivery-devkit-v4 --filter test_battery
+python -m platformio test -e native -f test_battery
 ```
 
 ### Test Coverage
@@ -111,7 +118,7 @@ pio test -e az-delivery-devkit-v4 --filter test_battery
 - **Orchestration**: BatteryMonitor (9 tests), TemperatureMonitor (13 tests), ShutdownCoordinator (6 tests)
 - **Infrastructure**: ISensor (10 tests), ITemperatureSensor (12 tests), IStorageProvider (15 tests)
 - **Integration**: SOC calculation (11 tests), Signal K paths (26 tests), INA226 config (12 tests)
-- **Total**: 177 tests, 100% passing
+- **Native total**: 125 tests, 100% passing
 
 ## Signal K Integration
 
@@ -203,28 +210,27 @@ triggers on the falling edge.
 
 ```
 include/
-  battery.h                    # Battery domain model
-  battery_config.h             # Configuration data
+  battery.h                    # Compatibility include for shared Battery model
+  battery_config.h             # Compatibility include for shared configuration
   battery_factory.h            # Battery creation factory
-  battery_helper.h             # Setup helper functions
-  battery_monitor.h            # Battery orchestration
+  battery_helper.h             # Compatibility include for shared SensESP setup
+  battery_monitor.h            # Compatibility include for shared monitor
   temperature_monitor.h        # Temperature orchestration
-  ah_calculator.h              # Ah integration logic
+  ah_calculator.h              # Compatibility include for shared Ah calculator
   shutdown_interfaces.h        # Compatibility aliases to shared interfaces
   battery_shutdown_persistence.h # Dual-battery persistence adapter
   shutdown_helper.h            # Shutdown wiring declaration
   sensors/
-    i_sensor.h                 # Sensor interface
+    i_sensor.h                 # Compatibility include for shared sensor interface
     i_temperature_sensor.h     # Temperature sensor interface
-    ina226_sensor.h            # INA226 implementation
+    ina226_sensor.h            # Compatibility include for shared INA226 adapter
   storage/
-    i_storage_provider.h       # Storage interface
-    nvs_storage_provider.h     # NVS implementation
+    i_storage_provider.h       # Compatibility include for shared storage interface
+    nvs_storage_provider.h     # Compatibility include for shared NVS adapter
   sensor_factory.h             # Sensor creation factory
 
 src/
   main.cpp                     # Application entry point
-  battery_helper.cpp           # Setup implementation
   sensor_factory.cpp           # Factory static members
   onewire_helper.cpp           # Temperature sensor setup
   shutdown_helper.cpp          # Wires shared coordinator, monitor, and adapters
@@ -239,6 +245,10 @@ test/
   test_shutdown_coordinator/   # Shared coordinator + dual-save adapter tests (7)
   (... 125 native tests)
 ```
+
+The implementations behind the compatibility headers and the generic
+`setupBatterySensor()` pipeline are in
+`../all-ecu-workspace/boat.ecu-common`.
 
 ## Contributing
 
