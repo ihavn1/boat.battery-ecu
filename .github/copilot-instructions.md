@@ -109,14 +109,17 @@ The codebase follows SOLID principles with clear separation of concerns:
    - Read every 2s (TEMPERATURE_READ_DELAY_MS)
    - Applied linear calibration transforms
 
-7. **Emergency Shutdown Persistence** ([include/shutdown_coordinator.h](include/shutdown_coordinator.h), [src/shutdown_monitor.cpp](src/shutdown_monitor.cpp), [src/shutdown_helper.cpp](src/shutdown_helper.cpp))
-   - `ShutdownCoordinator`: framework-free, debounces a low signal on GPIO34,
-     persists house + starter `BatteryMonitor` state, then requests deep sleep
-     only once both saves succeed (header-only so it's natively unit-testable)
-   - `ShutdownMonitor`: ISR + dedicated FreeRTOS task on GPIO34 (FALLING edge),
-     stops WiFi before saving to free up CPU during the ~500ms power window
-   - `shutdown_helper.cpp`: wires `EspClock`/`EspDeepSleepController` and calls
-     `setupShutdownMonitor()` from `main.cpp`
+7. **Emergency Shutdown Persistence** (`include/battery_shutdown_persistence.h`,
+   `src/shutdown_helper.cpp`, `boat.ecu-common/include/ecu_shutdown_coordinator.h`)
+   - The shared `ecu_common::ShutdownCoordinator` debounces GPIO34, calls the
+     Battery persistence adapter, and requests deep sleep only when both saves
+     succeed.
+   - `BatteryShutdownPersistence` always attempts both house and starter saves,
+     even if the first fails.
+   - The shared `Esp32ShutdownMonitor` uses a GPIO34 falling-edge ISR and a
+     dedicated FreeRTOS task; it stops WiFi before saving.
+   - `shutdown_helper.cpp` wires the shared ESP32 clock/sleep adapters and
+     monitor through `setupShutdownMonitor()` from `main.cpp`.
    - GPIO34 uses plain `INPUT` (no internal pull-up): the signal is driven by
      an external voltage divider, and a pull-up would load/skew its level
 
@@ -263,10 +266,11 @@ safety-net persistence) to ensure manual changes are never lost. See
 
 ### GPIO34 Emergency Shutdown
 A low signal on GPIO34 warns that the supply voltage will be cut shortly
-(~500ms). `ShutdownMonitor` stops WiFi and calls `ShutdownCoordinator::sample()`
-in a tight loop; once both battery monitors save successfully, the ESP32
-enters deep sleep. This is now the primary persistence path — the periodic
-`maybe_persist()` safety net only runs hourly. See
+(~500ms). The shared `Esp32ShutdownMonitor` stops WiFi and calls
+`ecu_common::ShutdownCoordinator::sample()` in a tight loop; once both battery
+monitors save successfully, the ESP32 enters deep sleep. This is now the
+primary persistence path — the periodic `maybe_persist()` safety net only runs
+hourly. See
 [SHUTDOWN_PLAN.md](SHUTDOWN_PLAN.md) for the full design.
 
 ### Efficiency Compensation

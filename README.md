@@ -14,7 +14,7 @@ This project follows **SOLID principles** for maintainability, testability, and 
 ### Orchestration Layer (Application Services)
 - **BatteryMonitor** (`include/battery_monitor.h`) - Coordinates sensor reading, integration, and persistence
 - **TemperatureMonitor** (`include/temperature_monitor.h`) - Temperature sensor orchestration with calibration
-- **ShutdownCoordinator** (`include/shutdown_coordinator.h`) - Debounces a GPIO34 low signal, persists both batteries, then requests deep sleep
+- **ShutdownCoordinator** (`boat.ecu-common/include/ecu_shutdown_coordinator.h`) - Debounces a GPIO34 low signal, persists both batteries, then requests deep sleep
 
 ### Infrastructure Layer (Interfaces & Implementations)
 - **ISensor** (`include/sensors/i_sensor.h`) - Sensor abstraction (voltage/current/power)
@@ -22,8 +22,10 @@ This project follows **SOLID principles** for maintainability, testability, and 
 - **IStorageProvider** (`include/storage/i_storage_provider.h`) - Persistence abstraction
 - **INA226Sensor** (`include/sensors/ina226_sensor.h`) - INA226 hardware implementation
 - **NVSStorageProvider** (`include/storage/nvs_storage_provider.h`) - ESP32 NVS storage
-- **IClock / ISleepController** (`include/shutdown_interfaces.h`) - Abstractions for the shutdown clock and deep-sleep trigger
-- **ShutdownMonitor** (`include/shutdown_monitor.h`) - ISR + FreeRTOS task watching GPIO34
+- **BatteryShutdownPersistence** (`include/battery_shutdown_persistence.h`) - Saves both battery monitors, attempting both saves before reporting failure
+- **IClock / ISleepController** (`boat.ecu-common/include/ecu_shutdown_interfaces.h`) - Shared shutdown clock and deep-sleep interfaces
+- **Esp32ShutdownMonitor** (`boat.ecu-common/include/esp32_shutdown_monitor.h`) - Shared ISR + FreeRTOS task watching GPIO34
+- **ESP32 clock/sleep adapters** (`boat.ecu-common/include/esp32_shutdown_adapters.h`) - Shared hardware implementations
 
 ### Factory Layer (Object Creation)
 - **BatteryFactory** (`include/battery_factory.h`) - Creates Battery instances from configuration
@@ -208,9 +210,8 @@ include/
   battery_monitor.h            # Battery orchestration
   temperature_monitor.h        # Temperature orchestration
   ah_calculator.h              # Ah integration logic
-  shutdown_interfaces.h        # IClock / ISleepController abstractions
-  shutdown_coordinator.h       # GPIO34 debounce + persist + sleep logic
-  shutdown_monitor.h           # GPIO34 ISR + FreeRTOS task declaration
+  shutdown_interfaces.h        # Compatibility aliases to shared interfaces
+  battery_shutdown_persistence.h # Dual-battery persistence adapter
   shutdown_helper.h            # Shutdown wiring declaration
   sensors/
     i_sensor.h                 # Sensor interface
@@ -226,8 +227,7 @@ src/
   battery_helper.cpp           # Setup implementation
   sensor_factory.cpp           # Factory static members
   onewire_helper.cpp           # Temperature sensor setup
-  shutdown_monitor.cpp         # GPIO34 ISR + FreeRTOS task
-  shutdown_helper.cpp          # Shutdown wiring (clock, sleep controller)
+  shutdown_helper.cpp          # Wires shared coordinator, monitor, and adapters
 
 test/
   test_battery/                # Battery domain tests (23)
@@ -236,8 +236,8 @@ test/
   test_calculator/             # AmpHourCalculator tests (23)
   test_sensor_interface/       # ISensor tests (10)
   test_storage_interface/      # IStorageProvider tests (15)
-  test_shutdown_coordinator/   # ShutdownCoordinator tests (6)
-  (... 13 test suites total, 177 tests)
+  test_shutdown_coordinator/   # Shared coordinator + dual-save adapter tests (7)
+  (... 125 native tests)
 ```
 
 ## Contributing

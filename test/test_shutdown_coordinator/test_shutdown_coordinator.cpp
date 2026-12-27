@@ -1,7 +1,8 @@
 #include <unity.h>
 #include <Arduino.h>
 #include <map>
-#include "shutdown_coordinator.h"
+#include "battery_shutdown_persistence.h"
+#include "ecu_shutdown_coordinator.h"
 #include "battery_monitor.h"
 #include "battery.h"
 #include "sensors/i_sensor.h"
@@ -11,15 +12,15 @@ using namespace sensesp;
 
 namespace {
 
-class FakeClock : public IClock {
+class FakeClock : public ecu_common::IClock {
  public:
-  uint64_t now_ms() const override { return now_ms_; }
+  uint64_t nowMs() const override { return now_ms_; }
   uint64_t now_ms_ = 0;
 };
 
-class FakeSleepController : public ISleepController {
+class FakeSleepController : public ecu_common::ISleepController {
  public:
-  void enter_deep_sleep() override { sleep_count_++; }
+  void enterDeepSleep() override { sleep_count_++; }
   unsigned int sleep_count_ = 0;
 };
 
@@ -82,10 +83,11 @@ void test_shutdown_coordinator_ignores_high_signal() {
   FakeClock clock;
   FakeSleepController sleeper;
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 0);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 0);
   coordinator.sample(false);
 
-  TEST_ASSERT_FALSE(coordinator.is_complete());
+  TEST_ASSERT_FALSE(coordinator.isComplete());
   TEST_ASSERT_EQUAL_UINT(0, sleeper.sleep_count_);
 }
 
@@ -101,10 +103,11 @@ void test_shutdown_coordinator_saves_and_sleeps_with_zero_debounce() {
   FakeClock clock;
   FakeSleepController sleeper;
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 0);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 0);
   coordinator.sample(true);
 
-  TEST_ASSERT_TRUE(coordinator.is_complete());
+  TEST_ASSERT_TRUE(coordinator.isComplete());
   TEST_ASSERT_EQUAL_UINT(1, sleeper.sleep_count_);
 }
 
@@ -120,19 +123,20 @@ void test_shutdown_coordinator_waits_for_debounce() {
   FakeClock clock;
   FakeSleepController sleeper;
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 100);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 100);
 
   clock.now_ms_ = 0;
   coordinator.sample(true);
-  TEST_ASSERT_FALSE(coordinator.is_complete());
+  TEST_ASSERT_FALSE(coordinator.isComplete());
 
   clock.now_ms_ = 50;
   coordinator.sample(true);
-  TEST_ASSERT_FALSE(coordinator.is_complete());
+  TEST_ASSERT_FALSE(coordinator.isComplete());
 
   clock.now_ms_ = 100;
   coordinator.sample(true);
-  TEST_ASSERT_TRUE(coordinator.is_complete());
+  TEST_ASSERT_TRUE(coordinator.isComplete());
   TEST_ASSERT_EQUAL_UINT(1, sleeper.sleep_count_);
 }
 
@@ -148,7 +152,8 @@ void test_shutdown_coordinator_cancels_on_high_signal_before_debounce() {
   FakeClock clock;
   FakeSleepController sleeper;
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 100);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 100);
 
   clock.now_ms_ = 0;
   coordinator.sample(true);
@@ -157,11 +162,11 @@ void test_shutdown_coordinator_cancels_on_high_signal_before_debounce() {
 
   clock.now_ms_ = 100;
   coordinator.sample(true);  // Restarts debounce, not enough time elapsed
-  TEST_ASSERT_FALSE(coordinator.is_complete());
+  TEST_ASSERT_FALSE(coordinator.isComplete());
 
   clock.now_ms_ = 200;
   coordinator.sample(true);
-  TEST_ASSERT_TRUE(coordinator.is_complete());
+  TEST_ASSERT_TRUE(coordinator.isComplete());
 }
 
 void test_shutdown_coordinator_persists_both_batteries() {
@@ -178,7 +183,8 @@ void test_shutdown_coordinator_persists_both_batteries() {
   FakeClock clock;
   FakeSleepController sleeper;
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 0);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 0);
   coordinator.sample(true);
 
   BatteryConfig house_config2 = createTestConfig("house");
@@ -205,10 +211,11 @@ void test_shutdown_attempts_both_batteries_when_house_save_fails() {
   FakeSleepController sleeper;
   storage.failKey("house_ah");
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 0);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 0);
   coordinator.sample(true);
 
-  TEST_ASSERT_FALSE(coordinator.is_complete());
+  TEST_ASSERT_FALSE(coordinator.isComplete());
   TEST_ASSERT_EQUAL_UINT(0, sleeper.sleep_count_);
   TEST_ASSERT_TRUE(storage.isKey("start_ah"));
 }
@@ -225,7 +232,8 @@ void test_shutdown_coordinator_is_idempotent() {
   FakeClock clock;
   FakeSleepController sleeper;
 
-  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 0);
+  BatteryShutdownPersistence persistence(house_monitor, starter_monitor);
+  ecu_common::ShutdownCoordinator coordinator(clock, persistence, sleeper, 0);
   coordinator.sample(true);
   coordinator.sample(true);
   coordinator.sample(true);
