@@ -47,6 +47,9 @@ class MockStorage : public IStorageProvider {
     return (it != data_.end()) ? it->second : def;
   }
   size_t putFloat(const char* key, float val) override {
+    if (failed_key_ == String(key)) {
+      return 0;
+    }
     data_[String(key)] = val;
     return sizeof(float);
   }
@@ -54,10 +57,12 @@ class MockStorage : public IStorageProvider {
   size_t putString(const char* key, const String& val) override { return 0; }
   bool remove(const char* key) override { return false; }
   bool clear() override { data_.clear(); return true; }
+  void failKey(const char* key) { failed_key_ = key; }
   
  private:
   std::map<String, float> data_;
   String current_ns_;
+  String failed_key_;
 };
 
 BatteryConfig createTestConfig() {
@@ -138,6 +143,19 @@ void test_battery_monitor_save_load_state() {
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 95.0f, battery2.charge_efficiency());
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 98.0f, battery2.discharge_efficiency());
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 190.0f, battery2.current_capacity_ah());
+}
+
+void test_battery_monitor_reports_failed_write() {
+    BatteryConfig config = createTestConfig();
+    Battery battery(config);
+    MockSensor sensor;
+    MockStorage storage;
+    BatteryMonitor monitor(battery, sensor, storage);
+    storage.failKey("test_marked");
+
+    TEST_ASSERT_FALSE(monitor.save_state());
+    TEST_ASSERT_TRUE(storage.isKey("test_ah"));
+    TEST_ASSERT_TRUE(storage.isKey("test_discharge"));
 }
 
 void test_battery_monitor_maybe_persist_no_change() {
@@ -237,6 +255,7 @@ void setup() {
     RUN_TEST(test_battery_monitor_update_readings);
     RUN_TEST(test_battery_monitor_integrate);
     RUN_TEST(test_battery_monitor_save_load_state);
+    RUN_TEST(test_battery_monitor_reports_failed_write);
     RUN_TEST(test_battery_monitor_maybe_persist_no_change);
     RUN_TEST(test_battery_monitor_maybe_persist_significant_change);
     RUN_TEST(test_battery_monitor_maybe_persist_force);

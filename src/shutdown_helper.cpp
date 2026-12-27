@@ -4,6 +4,7 @@
 #include <esp_timer.h>
 #include "shutdown_coordinator.h"
 #include "shutdown_monitor.h"
+#include "esp32_shutdown_monitor.h"
 
 namespace sensesp {
 
@@ -30,7 +31,7 @@ void setupShutdownMonitor(BatteryMonitor& house_monitor,
   auto* sleep_controller = new EspDeepSleepController();
   auto* coordinator = new ShutdownCoordinator(
       *clock, house_monitor, starter_monitor, *sleep_controller, debounce_ms);
-  auto* monitor = new ShutdownMonitor(pin, *coordinator);
+  auto* monitor = new ecu_common::Esp32ShutdownMonitor(pin, *coordinator);
   monitor->begin();
 }
 

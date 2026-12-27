@@ -138,7 +138,7 @@ BatteryMonitor* setupBatterySensor(ISensor& sensor, unsigned int read_interval,
         new SKOutputFloat(config.soc_path(), "", new SKMetadata("ratio", "State of Charge")));
 
     // Periodic safety-net persistence (hourly, if changed significantly).
-    // GPIO27 shutdown handling is now the primary save path (see
+    // GPIO34 shutdown handling is now the primary save path (see
     // shutdown_helper.h), triggered right before power is cut.
     sensesp_app->get_event_loop()->onRepeat(3600000, [monitor]() {
         monitor->maybe_persist();

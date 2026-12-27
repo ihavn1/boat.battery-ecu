@@ -43,6 +43,9 @@ class FakeStorage : public IStorageProvider {
     return (it != data_.end()) ? it->second : def;
   }
   size_t putFloat(const char* key, float val) override {
+    if (String(key) == failed_key_) {
+      return 0;
+    }
     data_[String(key)] = val;
     return sizeof(float);
   }
@@ -50,9 +53,11 @@ class FakeStorage : public IStorageProvider {
   size_t putString(const char* key, const String& val) override { return 0; }
   bool remove(const char* key) override { return false; }
   bool clear() override { data_.clear(); return true; }
+  void failKey(const char* key) { failed_key_ = key; }
 
  private:
   std::map<String, float> data_;
+  String failed_key_;
 };
 
 BatteryConfig createTestConfig(const char* chip_name) {
@@ -187,6 +192,27 @@ void test_shutdown_coordinator_persists_both_batteries() {
   TEST_ASSERT_FLOAT_WITHIN(0.01, 45.0, starter_monitor2.battery().ah());
 }
 
+void test_shutdown_attempts_both_batteries_when_house_save_fails() {
+  BatteryConfig house_config = createTestConfig("house");
+  BatteryConfig starter_config = createTestConfig("start");
+  Battery house_battery(house_config);
+  Battery starter_battery(starter_config);
+  FakeSensor sensor;
+  FakeStorage storage;
+  BatteryMonitor house_monitor(house_battery, sensor, storage);
+  BatteryMonitor starter_monitor(starter_battery, sensor, storage);
+  FakeClock clock;
+  FakeSleepController sleeper;
+  storage.failKey("house_ah");
+
+  ShutdownCoordinator coordinator(clock, house_monitor, starter_monitor, sleeper, 0);
+  coordinator.sample(true);
+
+  TEST_ASSERT_FALSE(coordinator.is_complete());
+  TEST_ASSERT_EQUAL_UINT(0, sleeper.sleep_count_);
+  TEST_ASSERT_TRUE(storage.isKey("start_ah"));
+}
+
 void test_shutdown_coordinator_is_idempotent() {
   BatteryConfig house_config = createTestConfig("house");
   BatteryConfig starter_config = createTestConfig("start");
@@ -216,6 +242,7 @@ void setup() {
   RUN_TEST(test_shutdown_coordinator_waits_for_debounce);
   RUN_TEST(test_shutdown_coordinator_cancels_on_high_signal_before_debounce);
   RUN_TEST(test_shutdown_coordinator_persists_both_batteries);
+  RUN_TEST(test_shutdown_attempts_both_batteries_when_house_save_fails);
   RUN_TEST(test_shutdown_coordinator_is_idempotent);
 
   UNITY_END();

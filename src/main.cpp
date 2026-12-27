@@ -21,7 +21,7 @@ using namespace sensesp;
 
 // GPIO pin assignments
 static constexpr uint8_t ONEWIRE_PIN = 25;   // Dallas OneWire temperature sensors
-static constexpr uint8_t SHUTDOWN_PIN = 27;  // Low signal warns of imminent power loss
+static constexpr uint8_t SHUTDOWN_PIN = 34;  // Low signal warns of imminent power loss
 
 // Timing configuration
 static constexpr unsigned int TEMPERATURE_READ_DELAY_MS = 2000;  // Temperature read interval
@@ -61,7 +61,7 @@ void setup()
 
     // Create storage provider for persistent configuration (NVS)
     // Could be swapped for EEPROM or file-based storage via IStorageProvider interface
-    NVSStorageProvider storage;
+    static NVSStorageProvider storage;
 
     // Create Battery domain objects using factory
     // BatteryFactory handles BatteryConfig creation with proper Signal K paths

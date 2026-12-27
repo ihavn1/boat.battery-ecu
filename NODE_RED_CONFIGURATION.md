@@ -92,4 +92,4 @@ curl http://localhost:3000/signalk/v1/api/vessels/self/electrical/batteries/hous
 - SOC is not updated: verify the `capacity.actual` and `capacity.remaining` paths.
 - Values do not survive reboot: verify the response and confirm the ESP32 has completed its save path.
 
-The firmware persists manual changes immediately. GPIO27 emergency shutdown persistence is also available for the final power-loss window.
+The firmware persists manual changes immediately. GPIO34 emergency shutdown persistence is also available for the final power-loss window.

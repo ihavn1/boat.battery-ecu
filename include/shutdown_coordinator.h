@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "battery_monitor.h"
 #include "shutdown_interfaces.h"
+#include "ecu_shutdown_interfaces.h"
 
 namespace sensesp {
 
@@ -14,7 +15,7 @@ namespace sensesp {
  * the signal, then persists house and starter battery state before entering
  * deep sleep. Framework-free so it can be unit tested without hardware.
  */
-class ShutdownCoordinator {
+class ShutdownCoordinator : public ecu_common::IShutdownCoordinator {
  public:
   /**
    * @param clock Time source used for debouncing
@@ -40,7 +41,7 @@ class ShutdownCoordinator {
    * @brief Feed the current shutdown-pin state into the coordinator
    * @param shutdown_active true if the shutdown pin currently reads low
    */
-  void sample(bool shutdown_active) {
+  void sample(bool shutdown_active) override {
     if (complete_) {
       return;
     }
@@ -63,9 +64,10 @@ class ShutdownCoordinator {
       return;
     }
 
-    // Require both saves to succeed so a partial write never leaves one
-    // battery's persisted state stale after power is cut.
-    if (!house_monitor_.save_state() || !starter_monitor_.save_state()) {
+    // Attempt both saves even if the first one fails.
+    const bool house_saved = house_monitor_.save_state();
+    const bool starter_saved = starter_monitor_.save_state();
+    if (!house_saved || !starter_saved) {
       return;
     }
 
@@ -77,6 +79,7 @@ class ShutdownCoordinator {
    * @brief Whether persistence has completed and deep sleep was requested
    */
   bool is_complete() const { return complete_; }
+  bool isComplete() const override { return complete_; }
 
  private:
   const IClock& clock_;

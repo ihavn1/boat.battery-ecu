@@ -5,6 +5,10 @@
 #include "sensors/i_sensor.h"
 #include "storage/i_storage_provider.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_log.h>
+#endif
+
 namespace sensesp {
 
 /**
@@ -115,17 +119,26 @@ class BatteryMonitor {
     BatteryStateSnapshot snapshot = battery_.snapshot();
     
     if (!storage_.begin("battcfg", false)) {
+#if defined(ARDUINO_ARCH_ESP32)
+      ESP_LOGE("BatteryMonitor", "Failed to open battery storage for %s", battery_.chip_name());
+#endif
       return false;
     }
     
-    storage_.putFloat((key_prefix + "_ah").c_str(), (float)snapshot.ah);
-    storage_.putFloat((key_prefix + "_marked").c_str(), snapshot.marked_capacity_ah);
-    storage_.putFloat((key_prefix + "_current").c_str(), snapshot.current_capacity_ah);
-    storage_.putFloat((key_prefix + "_charge").c_str(), snapshot.charge_efficiency);
-    storage_.putFloat((key_prefix + "_discharge").c_str(), snapshot.discharge_efficiency);
+    bool success = true;
+    success &= storage_.putFloat((key_prefix + "_ah").c_str(), (float)snapshot.ah) == sizeof(float);
+    success &= storage_.putFloat((key_prefix + "_marked").c_str(), snapshot.marked_capacity_ah) == sizeof(float);
+    success &= storage_.putFloat((key_prefix + "_current").c_str(), snapshot.current_capacity_ah) == sizeof(float);
+    success &= storage_.putFloat((key_prefix + "_charge").c_str(), snapshot.charge_efficiency) == sizeof(float);
+    success &= storage_.putFloat((key_prefix + "_discharge").c_str(), snapshot.discharge_efficiency) == sizeof(float);
     
     storage_.end();
-    return true;
+#if defined(ARDUINO_ARCH_ESP32)
+    if (!success) {
+      ESP_LOGE("BatteryMonitor", "Failed to save battery state for %s", battery_.chip_name());
+    }
+#endif
+    return success;
   }
 
   /**

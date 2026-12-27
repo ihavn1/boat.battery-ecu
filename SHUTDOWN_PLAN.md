@@ -1,4 +1,4 @@
-# Plan: GPIO27 "gem-og-sov" i boat.battery-ecu
+# Plan: GPIO34 "gem-og-sov" i boat.battery-ecu
 
 Overført fra mønsteret i `boat.engine-ecu` (ShutdownCoordinator / ShutdownInterruptMonitor / EngineHoursPersistence).
 
@@ -13,10 +13,10 @@ Overført fra mønsteret i `boat.engine-ecu` (ShutdownCoordinator / ShutdownInte
 
 1. **Nye interfaces**: `IClock`, `ISleepController` — genbrugt uændret.
 2. **`ShutdownCoordinator`** tilpasset til at gemme to batterier (house + starter) i stedet for én tæller. Kalder `BatteryMonitor::save_state()` på begge, og først når *begge* lykkes, går den videre til dyb søvn.
-3. **`ShutdownMonitor`**: ISR på GPIO27 (bekræftet ledig pin) + FreeRTOS-task, stopper WiFi, poller coordinatoren indtil færdig.
+3. **`ShutdownMonitor`**: ISR på GPIO34 (bekræftet ledig pin) + FreeRTOS-task, stopper WiFi, poller coordinatoren indtil færdig.
 4. **`shutdown_helper`**: wiring-funktion (`setupShutdownMonitor()`) der samler `EspClock`, `EspDeepSleepController`, coordinator og monitor — samme mønster som `battery_helper.cpp`.
-5. **`main.cpp`**: fanger `BatteryMonitor*` for house/starter og forbinder dem til `setupShutdownMonitor(..., pin=27, debounce=0ms)`.
-6. **Eksisterende periodisk/PUT-gemning bevares uændret** — GPIO27 er et supplement, ikke en erstatning.
+5. **`main.cpp`**: fanger `BatteryMonitor*` for house/starter og forbinder dem til `setupShutdownMonitor(..., pin=34, debounce=0ms)`.
+6. **Eksisterende periodisk/PUT-gemning bevares uændret** — GPIO34 er et supplement, ikke en erstatning.
 7. **Tests**: native testsuite der spejler `test_engine_hours.cpp` med fakes for ur, sleep-controller, sensor og storage.
 
 ## Valg truffet uden svar fra bruger

@@ -98,9 +98,9 @@ Expected: voltage is in volts, current is positive when leaving the battery, and
 
 ## Test 6: Emergency Shutdown
 
-Set distinct remaining capacities for both batteries, pull GPIO27 low to simulate imminent power loss, and allow the shutdown path to run. After a normal power cycle, query both `capacity/remaining` paths.
+Set distinct remaining capacities for both batteries, pull GPIO34 low to simulate imminent power loss, and allow the shutdown path to run. After a normal power cycle, query both `capacity/remaining` paths.
 
-Expected: both values were persisted before deep sleep. GPIO27 is active low and uses an external signal source.
+Expected: both values were persisted before deep sleep. GPIO34 is active low and uses an external signal source.
 
 ## Test Record
 

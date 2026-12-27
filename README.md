@@ -14,7 +14,7 @@ This project follows **SOLID principles** for maintainability, testability, and 
 ### Orchestration Layer (Application Services)
 - **BatteryMonitor** (`include/battery_monitor.h`) - Coordinates sensor reading, integration, and persistence
 - **TemperatureMonitor** (`include/temperature_monitor.h`) - Temperature sensor orchestration with calibration
-- **ShutdownCoordinator** (`include/shutdown_coordinator.h`) - Debounces a GPIO27 low signal, persists both batteries, then requests deep sleep
+- **ShutdownCoordinator** (`include/shutdown_coordinator.h`) - Debounces a GPIO34 low signal, persists both batteries, then requests deep sleep
 
 ### Infrastructure Layer (Interfaces & Implementations)
 - **ISensor** (`include/sensors/i_sensor.h`) - Sensor abstraction (voltage/current/power)
@@ -23,7 +23,7 @@ This project follows **SOLID principles** for maintainability, testability, and 
 - **INA226Sensor** (`include/sensors/ina226_sensor.h`) - INA226 hardware implementation
 - **NVSStorageProvider** (`include/storage/nvs_storage_provider.h`) - ESP32 NVS storage
 - **IClock / ISleepController** (`include/shutdown_interfaces.h`) - Abstractions for the shutdown clock and deep-sleep trigger
-- **ShutdownMonitor** (`include/shutdown_monitor.h`) - ISR + FreeRTOS task watching GPIO27
+- **ShutdownMonitor** (`include/shutdown_monitor.h`) - ISR + FreeRTOS task watching GPIO34
 
 ### Factory Layer (Object Creation)
 - **BatteryFactory** (`include/battery_factory.h`) - Creates Battery instances from configuration
@@ -62,9 +62,9 @@ INA226 Hardware → ISensor → BatteryMonitor → Battery (domain)
 - ✅ State of Charge (SOC) calculation (sent to Signal K as 0-1 ratio)
 - ✅ Battery health tracking (capacity degradation)
 - ✅ Persistent state across reboots (NVS storage)
-- ✅ Emergency persistence on power loss: a low signal on GPIO27 saves both
+- ✅ Emergency persistence on power loss: a low signal on GPIO34 saves both
   batteries and enters deep sleep before the supply voltage is cut
-- ✅ Hourly safety-net persistence (in addition to the GPIO27 path and
+- ✅ Hourly safety-net persistence (in addition to the GPIO34 path and
   immediate PUT-triggered saves)
 
 ### Remote Configuration (Signal K PUT)
@@ -148,12 +148,16 @@ static constexpr unsigned int BATTERY_READ_INTERVAL_MS = 1000;
 ```
 
 ### Emergency Shutdown (main.cpp)
+GPIO 34 is the shared, active-low power-fail shutdown input on all ECU projects.
+It uses `INPUT` with no internal pull-up, an external voltage divider, and a
+falling-edge interrupt.
 ```cpp
-static constexpr uint8_t SHUTDOWN_PIN = 27;          // Active low, external voltage divider
+static constexpr uint8_t SHUTDOWN_PIN = 34;          // Active low, external voltage divider
 static constexpr uint64_t SHUTDOWN_DEBOUNCE_MS = 0;  // Min. time SHUTDOWN_PIN must stay low
 ```
-GPIO27 uses plain `INPUT` (no internal pull-up) since the signal level is
-driven externally.
+GPIO 34 uses plain `INPUT` (no internal pull-up) because the external voltage
+divider defines both logic levels. The shutdown signal is active-low and
+triggers on the falling edge.
 
 ### Sensor Configuration (sensor_factory.cpp)
 - House battery: INA226 @ 0x40
@@ -205,8 +209,8 @@ include/
   temperature_monitor.h        # Temperature orchestration
   ah_calculator.h              # Ah integration logic
   shutdown_interfaces.h        # IClock / ISleepController abstractions
-  shutdown_coordinator.h       # GPIO27 debounce + persist + sleep logic
-  shutdown_monitor.h           # GPIO27 ISR + FreeRTOS task declaration
+  shutdown_coordinator.h       # GPIO34 debounce + persist + sleep logic
+  shutdown_monitor.h           # GPIO34 ISR + FreeRTOS task declaration
   shutdown_helper.h            # Shutdown wiring declaration
   sensors/
     i_sensor.h                 # Sensor interface
@@ -222,7 +226,7 @@ src/
   battery_helper.cpp           # Setup implementation
   sensor_factory.cpp           # Factory static members
   onewire_helper.cpp           # Temperature sensor setup
-  shutdown_monitor.cpp         # GPIO27 ISR + FreeRTOS task
+  shutdown_monitor.cpp         # GPIO34 ISR + FreeRTOS task
   shutdown_helper.cpp          # Shutdown wiring (clock, sleep controller)
 
 test/
